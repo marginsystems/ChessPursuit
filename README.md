@@ -29,3 +29,7 @@ https://github.com/mneubrand/jsfxr
 
 Using code provided by Jack Rugile for the integration of jsfxr:
 http://codepen.io/jackrugile/blog/arcade-audio-for-js13k-games
+
+## Open Web Arcade build
+
+This fork is hosted at https://openwebarcade.com/games/chesspursuit. Original game and code by Saturnyn, MIT licensed (see the licence file). The `owa/` folder is the static build used there, with relative paths and no outside requests; `build-owa.sh` recreates it.
