@@ -55,6 +55,9 @@ window.onload = function(){
 	var killCount = 0;
 	var checkMateCount = 0;
 	var checkCount = 0;
+	var maxRowReached = 0;
+	var wonGame = false;
+	var lastReportedCp = 0;
 
 	var winScreen = null;
 	var gameOverScreen = null;
@@ -116,15 +119,37 @@ window.onload = function(){
 	// initialization
 	//------------------------------------------------------------------------------------------------------------------
 
+	function getCurrentCheckpointIndex(){
+		if(!checkPoints || !checkPoints.length) return 0;
+		var cp = 0;
+		for(var i=0; i<checkPoints.length; i++){
+			if(maxRowReached >= checkPoints[i]) cp = i;
+		}
+		return cp;
+	}
+
+	function computeScore(){
+		var cp = getCurrentCheckpointIndex();
+		var raw = Math.round(maxRowReached * 18 + killCount * 150 + cp * 250 + (wonGame ? 2500 : 0) - checkMateCount * 35);
+		return Math.max(0, raw);
+	}
+
+	function reportLiveScore(finalFlag){
+		if(!window.CP_UI || !window.CP_UI.submitScore) return;
+		var sc = computeScore();
+		window.CP_UI.submitScore(sc, {
+			row: maxRowReached,
+			kills: killCount,
+			cp: getCurrentCheckpointIndex() + 1,
+			won: wonGame
+		}, Boolean(finalFlag));
+	}
+
 	function init(){
 		root = document.createElement('div');
 		root.id = 'root';
-		body.appendChild(root);
-		var style = root.style;
-		style.position = 'absolute';
-		style.left = '50%';
-		style.top = '0';
-		style.marginLeft = (-SIZE/2)+'px ';
+		var host = document.getElementById('cp-board-frame') || body;
+		host.appendChild(root);
 
 		initCheckBoardCanvas();
 		initSkyCanvas();
@@ -133,6 +158,61 @@ window.onload = function(){
 
 		//intro = false;
 		initCheckBoard(0);
+
+		if(window.CP_UI && window.CP_UI.fitBoard) window.CP_UI.fitBoard();
+
+		window.CP_API = {
+			getStats: function(){
+				var totalRows = Math.max(1, lastRowIndex || 1);
+				var pct = Math.min(100, Math.max(0, Math.round((maxRowReached / totalRows) * 100)));
+				var cp = getCurrentCheckpointIndex();
+				return {
+					score: computeScore(),
+					pct: pct,
+					kills: killCount,
+					cp: cp + 1,
+					cpTotal: Math.max(1, (checkPoints && checkPoints.length) || 1),
+					checks: checkCount,
+					paused: !raf && !gameIsOver && !intro,
+					intro: intro,
+					won: wonGame
+				};
+			},
+			togglePause: function(){
+				if(intro || gameIsOver) return;
+				raf = !raf;
+				pauseText.style.display = raf ? 'none' : 'block';
+				if(raf){
+					lastTime = Date.now();
+					tic();
+				}
+			},
+			restartFromStart: function(){
+				killCount = 0;
+				checkMateCount = 0;
+				checkCount = 0;
+				maxRowReached = 0;
+				lastReportedCp = 0;
+				wonGame = false;
+				gameIsOver = false;
+				intro = false;
+				introStep = -1;
+				perspectiveProgress = 1;
+				if(introScreen) introScreen.style.display = 'none';
+				if(pressSpaceText) pressSpaceText.style.display = 'none';
+				if(gameOverScreen) gameOverScreen.style.display = 'none';
+				if(winScreen) winScreen.style.display = 'none';
+				if(pauseText) pauseText.style.display = 'none';
+				if(window.CP_UI && window.CP_UI.resetSubmitGuard) window.CP_UI.resetSubmitGuard();
+				initCheckBoard(0);
+				lastTime = null;
+				topRowDisplayed = -1;
+				if(!raf){
+					raf = true;
+					tic();
+				}
+			}
+		};
 
         tic();
 	}
@@ -658,12 +738,21 @@ window.onload = function(){
 						destroyPiece(cell.piece);
 						killCount++;
 						aa.play('capture');
+						reportLiveScore(false);
 					}else{
 						aa.play('move');
 					}
 					//move piece on check board
 					oldCell.piece = null;
 					cell.piece = player;
+					if(row > maxRowReached){
+						maxRowReached = row;
+						var curCp = getCurrentCheckpointIndex();
+						if(curCp > lastReportedCp){
+							lastReportedCp = curCp;
+							reportLiveScore(false);
+						}
+					}
 				}
 				player.oldCol = oldCol;
 				player.oldRow = oldRow;
@@ -873,15 +962,19 @@ window.onload = function(){
 
 	function setGameIsOver(val, win){
 		if(win){
+			wonGame = true;
 			raf = false;
 			gameIsOver = true;
 			winScreen.style.display = 'block';
+			aa.play('victory');
+			reportLiveScore(true);
 		}else{
 			if(val != gameIsOver){
 				gameIsOver = val;
 
 				if(gameIsOver){
 					gameOverScreen.style.display = 'block';
+					reportLiveScore(true);
 				}else{
 					gameOverScreen.style.display = 'none';
 					restart();
@@ -2312,11 +2405,15 @@ window.onload = function(){
 		}
 	}
 	document.onkeyup = function(e){
+		if(window.CP_UI && window.CP_UI.isModalOpen && window.CP_UI.isModalOpen()) return;
+		if(wonGame && (e.keyCode === 32 || e.keyCode === 13)){
+			window.CP_API && window.CP_API.restartFromStart();
+			return;
+		}
 		//DEBUG/CHEAT: pause
 	    if(!intro && keyBoolMap.enter && !gameIsOver){
 	        raf = !raf;
 	        pauseText.style.display = raf ? 'none' : 'block';
-	        console.log('debug toggle anim: ',raf);
 	        if(raf){
 	            lastTime = Date.now();
 	            tic();
@@ -2326,20 +2423,51 @@ window.onload = function(){
 		onkey(false, e);
 	};
 	document.onkeydown = function(e){
+		if(window.CP_UI && window.CP_UI.isModalOpen && window.CP_UI.isModalOpen()) return;
+		if(e.keyCode === 32 || (e.keyCode >= 37 && e.keyCode <= 40)) e.preventDefault();
 		onkey(true, e);
 	};
 
+	function isUiClick(e){
+		var t = e && e.target;
+		if(!t || !t.closest) return false;
+		return Boolean(t.closest('.cp-side, .cp-modal-backdrop'));
+	}
+
+	function mapPointer(clientX, clientY){
+		if(!root) return;
+		var rect = root.getBoundingClientRect();
+		if(!rect.width || !rect.height) return;
+		mouse.x = (clientX - rect.left) * (SIZE / rect.width);
+		mouse.y = (clientY - rect.top) * ((SIZE + HORIZON_Y) / rect.height);
+	}
+
 	function onmouse(isClick,e){
+		if(isUiClick(e) || (window.CP_UI && window.CP_UI.isModalOpen && window.CP_UI.isModalOpen())) return;
+		if(wonGame && isClick){
+			window.CP_API && window.CP_API.restartFromStart();
+			return;
+		}
 		mouse.click = isClick;
-		document.onmousemove(e);
+		mapPointer(e.clientX, e.clientY);
 	}
 	document.onmousedown = function(e){
 		onmouse(true,e);
 	};
 	document.onmousemove = function(e){
-		mouse.x = e.clientX - root.offsetLeft;
-		mouse.y = e.clientY;
+		if(isUiClick(e)) return;
+		mapPointer(e.clientX, e.clientY);
 	};
+	document.addEventListener('touchstart', function(e){
+		if(isUiClick(e) || !e.touches || !e.touches[0]) return;
+		if(window.CP_UI && window.CP_UI.isModalOpen && window.CP_UI.isModalOpen()) return;
+		if(wonGame){
+			window.CP_API && window.CP_API.restartFromStart();
+			return;
+		}
+		mouse.click = true;
+		mapPointer(e.touches[0].clientX, e.touches[0].clientY);
+	}, { passive: true });
 
 	/*
 	document.oncontextmenu = function(e){

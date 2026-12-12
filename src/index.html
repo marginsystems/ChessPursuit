@@ -1,54 +1,90 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 	<meta charset="utf-8">
-	<title></title>
-	<script type="text/javascript" src="game.js"></script>
-	<style type="text/css">
-		body{
-			background-color: #000;
-			-webkit-touch-callout: none;
-			-webkit-user-select: none;
-			-khtml-user-select: none;
-			-moz-user-select: none;
-			-ms-user-select: none;
-			user-select: none;
-		}
-		html,body,canvas{
-			margin:0;
-			padding: 0;
-		}
-		canvas,svg{
-			display: block;
-			position: absolute;
-			top: 0;
-			left: 0;
-		}
-		svg{
-			overflow: hidden;
-		}
-		#root{
-			cursor: pointer;
-		}
-		.help{
-			box-sizing: border-box;
-			font-size: 14px;
-			padding: 8px;
-			color: #999;
-			font-family: sans-serif;
-			text-align:center;
-			position: absolute;
-			left:0;
-			bottom: 0;
-			width: 100%;
-		}
-	</style>
+	<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+	<title>ChessPursuit — Real-Time Action Chess</title>
+	<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23182026'/%3E%3Cpath d='M16 5v5M13 8h6M10 24h12l-1-10-5-3-5 3z' fill='none' stroke='%23e8a23b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+	<link rel="stylesheet" href="style.css">
 </head>
 <body>
-	<div class="help">
-		Use arrow keys or mouse to move around. <br>
-		You can use the 'return' key to pause the game (but that's cheating !). <br>
-		You don't need to really know the <a href="https://en.wikipedia.org/wiki/Chess#Movement">chess rules</a> to play, but that could definitely help!
+	<div class="cp-shell">
+		<div class="cp-stage-wrap">
+			<div class="cp-board-frame" id="cp-board-frame"></div>
+		</div>
+
+		<aside class="cp-side" aria-label="Match telemetry and controls">
+			<div>
+				<p class="cp-brand-kicker">Real-Time Action Chess</p>
+				<h1 class="cp-brand-title">CHESSPURSUIT</h1>
+				<p class="cp-brand-sub">Rescue your Queen across a scrolling 3D board. Move one square at a time, capture defenders, and never step into Check.</p>
+			</div>
+
+			<div class="cp-score-grid">
+				<div class="cp-metric is-brass"><span>Score</span><strong id="cp-score">0</strong></div>
+				<div class="cp-metric"><span>Best</span><strong id="cp-best">0</strong></div>
+				<div class="cp-metric is-sage"><span>Captures</span><strong id="cp-kills">0</strong></div>
+				<div class="cp-metric"><span>Checkpoint</span><strong id="cp-cp">1/1</strong></div>
+			</div>
+
+			<div class="cp-prog-box">
+				<div class="cp-prog-head"><span>PURSUIT PROGRESS</span><strong id="cp-pct">0%</strong></div>
+				<div class="cp-prog-track"><div class="cp-prog-fill" id="cp-prog-fill"></div></div>
+			</div>
+
+			<div class="cp-threats">
+				<p class="cp-section-label">Piece Threats</p>
+				<div class="cp-piece-list">
+					<div class="cp-piece-row"><b>Pawn</b><span>1 square diagonally forward</span></div>
+					<div class="cp-piece-row"><b>Rook</b><span>Straight lines (ranks &amp; files)</span></div>
+					<div class="cp-piece-row"><b>Bishop</b><span>Diagonal lines</span></div>
+					<div class="cp-piece-row"><b>Knight</b><span>L-shape jump (2 + 1)</span></div>
+					<div class="cp-piece-row"><b>Queen</b><span>Any straight or diagonal line</span></div>
+				</div>
+			</div>
+
+			<div class="cp-controls">
+				<button type="button" class="cp-btn" id="cp-btn-pause">Pause</button>
+				<button type="button" class="cp-btn" id="cp-btn-mute">SFX ON</button>
+				<button type="button" class="cp-btn" id="cp-btn-guide">Guide</button>
+				<button type="button" class="cp-btn is-primary" id="cp-btn-restart">New Run</button>
+			</div>
+
+			<div class="cp-hint-keys">WASD / Arrows / Click: Move King · Space: Advance / Retry · P: Pause · M: Mute</div>
+			<div class="cp-credit">Original game by Rémi Vansteelandt (MIT) · Open Web Arcade Edition</div>
+		</aside>
 	</div>
+
+	<div class="cp-modal-backdrop" id="cp-modal-backdrop" hidden>
+		<div class="cp-modal" role="dialog" aria-modal="true">
+			<div class="cp-modal-head">
+				<h2>HOW TO PLAY CHESSPURSUIT</h2>
+				<button type="button" class="cp-btn" id="cp-modal-close" style="flex:none">Close (Esc)</button>
+			</div>
+			<div class="cp-guide-list">
+				<div class="cp-guide-item">
+					<strong>Move Your King (WASD, Arrows, or Click/Tap)</strong>
+					<p>Step 1 square in any of the 8 directions (hold two arrow keys for diagonals, or simply click/tap an adjacent square!). Keep pace with the scrolling board.</p>
+				</div>
+				<div class="cp-guide-item">
+					<strong>Capture White Pieces &amp; Avoid Check</strong>
+					<p>Step onto any undefended enemy piece to capture it (+150 pts). If a square is guarded by a White piece, you'll bounce back in CHECK — watch the red threat highlight!</p>
+				</div>
+				<div class="cp-guide-item">
+					<strong>Reach Checkpoints &amp; Rescue Your Queen</strong>
+					<p>Checkpoints save your progress if you get pushed off the bottom edge into Checkmate. Reach the castle at the end to win (+2,500 pts)!</p>
+				</div>
+			</div>
+			<div style="display:flex;justify-content:flex-end">
+				<button type="button" class="cp-btn is-primary" id="cp-modal-ok" style="flex:none;padding:0 18px">Back to Board</button>
+			</div>
+		</div>
+	</div>
+
+	<script src="requestAnimationFame.js"></script>
+	<script src="jsfxr.js"></script>
+	<script src="game-audio.js"></script>
+	<script src="owa-ui.js"></script>
+	<script src="game.js"></script>
 </body>
 </html>
